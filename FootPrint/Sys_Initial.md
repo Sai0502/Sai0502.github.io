@@ -1,8 +1,6 @@
-#### Docsify
+#### Sai_apps
 
-**新机器/重装系统后，从 GitHub 拉取博客后，第一次提交前，在仓库根目录跑一次 `sh tools/install-hooks.sh`**
-
-> 如果不跑这条命令，旧笔记能搜到，新笔记搜不到，新系统只需要跑一次就行
+**新机器/重装系统后，执行一次 `重装系统后运行一次.command`**
 
 #### 常备软件
 
@@ -18,7 +16,7 @@
 
 ##### 顶部状态栏设置
 
-> ![image-20260725003331865](https://raw.githubusercontent.com/jiangsai0502/PicBedRepo/master/img/202607250033920.png)
+> ![image-20261202171446151](https://raw.githubusercontent.com/jiangsai0502/PicBedRepo/master/img/20261202171446-image-20261202171446151.png)
 
 ##### 鼠标滚轮缩放
 
@@ -62,9 +60,9 @@ VPN开启后Chrome可翻墙，终端不行
 >    ```bash
 >    # 创建 .zshrc 文件
 >    echo >> ~/.zshrc
->                                                                                                                                              
+>                                                                                                                                                       
 >    open ~/.zshrc
->                                                                                                                                              
+>                                                                                                                                                       
 >    # 在文件最后添加下面两句
 >    export http_proxy="http://127.0.0.1:8234" export https_proxy="http://127.0.0.1:8234"
 >    ```
@@ -112,7 +110,7 @@ VPN开启后Chrome可翻墙，终端不行
 >    echo 'export HOMEBREW_NO_AUTO_UPDATE=1' >> ~/.zshrc
 >    # 安装某个包时，如果它已经安装过但版本旧了，不要自动把它升级到最新版
 >    echo 'export HOMEBREW_NO_INSTALL_UPGRADE=1' >> ~/.zshrc
->                            
+>                                     
 >    # 立即重新加载并执行 ~/.zshrc 里的配置，使修改马上生效
 >    source ~/.zshrc
 >    ```
@@ -254,14 +252,14 @@ VPN开启后Chrome可翻墙，终端不行
 >
 >     ```bash
 >     open ~/.oh-my-zsh/themes
->                                                                                         
+>                                                                                                     
 >     打开agnoster.zsh-theme文件，找到prompt_context()函数，替换为
 >     prompt_context() {
 >       if [[ "$USERNAME" != "$DEFAULT_USER" || -n "$SSH_CLIENT" ]]; then
 >         prompt_segment black default "Sai"
 >       fi
 >     }
->                                                                                         
+>                                                                                                     
 >     source ~/.oh-my-zsh/themes/agnoster.zsh-theme
 >     ```
 >
@@ -295,8 +293,8 @@ VPN开启后Chrome可翻墙，终端不行
 > AXIS_RIGHT seek -2 exact
 > 
 > # 双指上下滑动调节音量（调换正负号以对齐自然滚动）
-> WHEEL_UP add volume -2
-> WHEEL_DOWN add volume 2
+> WHEEL_UP add volume 2
+> WHEEL_DOWN add volume -2
 > 
 > Ctrl + O 保存，Enter 键确认保存，Ctrl + X 退出 nano 编辑器
 > 

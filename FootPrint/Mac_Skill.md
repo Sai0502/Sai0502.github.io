@@ -1040,166 +1040,48 @@ opencode
 2. 注册飞书
 
    1. [网页注册](https://www.feishu.cn)：关键一步「选择角色」必须选「企业或组织负责人」
-
    2. 验证是否已加入「企业团队」：登录 → 左下角进入「管理后台」 → 用户名下方有没有 **「企业编号」**（形如 FQZ163DN5X1）
 
-   3. [开发者后台](https://open.feishu.cn/)
+3. Mac 版飞书配置
 
-      1. 右上角「开发者后台」 → 「创建企业自建应用」 → 名称「测一测」 
+   > 手机 App 登录的必须是飞书，不能是 Lark（Lark 是海外版，飞书账号登不进去）
 
-      2. 左侧「凭证与基础信息」 → 复制 App ID、App Secret（Secret 只显示一次，看不到就重置）
+   1. 双向飞书机器人
 
-      3. 再次验证当前已加入企业团队
+      1. 电脑版搜索「测一测」（前面创建的企业自建应用），给它发个 Hello
 
-         ```bash
-         # 用上述复制 App ID、App Secret 替换 cli_xxx、xxx
-         curl -s -X POST 'https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal' \
-           -H 'Content-Type: application/json' \
-           -d '{"app_id":"cli_xxx","app_secret":"xxx"}'
-           
-         # 输出
-         {"code":0,"expire":7200,"msg":"ok","tenant_access_token":"t-g104bxxxxxxxxxxxxxxxxxxxxxUXT6CV"}%
-         ```
+      2. 「开发者后台」 → 「创建企业自建应用」 → 名称「豆包监控」 
 
-         ✅ **完成标志**：返回 {"code":0,"tenant_access_token":"t-…"}
+      3. 左侧「添加应用能力」 → 添加「机器人」 → 左侧「添加应用能力」出现机器人
 
-         ❌ **不通过**：返回 {"code":21001,…,"msg":"Access denied due to platform policy"} → **立刻停手**，说明当前组织是个人版性质。
-
-   4.  安装机器人能力（在开发者后台）
-
-      1. 左侧「添加应用能力」 → 添加「机器人」 → 左侧「添加应用能力」出现机器人
-
-      2. 左侧「权限管理」 → 开通权限 → 搜索并逐个开通
-
+      4. 左侧「权限管理」 → 开通权限 → 搜索并逐个开通
+      
          | 权限                                  | 作用                                  |
          | ------------------------------------- | ------------------------------------- |
          | im:message                            | 读用户发给机器人的消息「允许 / 拒绝」 |
          | im:message:send_as_bot                | 以机器人身份发消息                    |
          | im:message:send_multi_depts           | 多部门范围发送                        |
+         | im:message.group_msg:include_bot_read | 获取群组中用户和机器人发送的消息      |
          | im:chat:readonly                      | 读群 / 会话信息                       |
          | contact:user.id:readonly              | 手机号 ↔ open_id 转换                 |
-         | im:message.group_msg:include_bot_read | 获取群组中用户和机器人发送的消息      |
-
-      3. 左侧「事件与回调」 → 订阅方式 → 使用「长连接」接收事件 → 保存 → 添加事件 → 搜索 im.message.receive_v1→ 添加
-
-      4. 左侧「版本管理与发布」 → 创建版本 → 保存 → 确认发布/申请发布
-
-3. Mac 版飞书配置
-
-   1. 配置双向互动机器人
-
-      1. 手机 App 登录的必须是飞书，不能是 Lark（Lark 是海外版，飞书账号登不进去）
-
-      2. 电脑版搜索「测一测」（前面创建的企业自建应用），给它发个 Hello
-
-      3. 拿 chat_id 或 open_id
-
-         ```bash
-         APP_ID="cli_xxx"
-         APP_SECRET="xxxxxx"
-         MOBILE="+86你的手机号"
-         
-         # 1) 取 token（有效期 2 小时，过期重跑即可）
-         TOKEN=$(curl -s -X POST 'https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal' \
-           -H 'Content-Type: application/json' \
-           -d "{\"app_id\":\"$APP_ID\",\"app_secret\":\"$APP_SECRET\"}" \
-           | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["tenant_access_token"])')
-         echo "TOKEN=$TOKEN"
-         
-         # 2) 手机号换 open_id
-         OPEN_ID=$(curl -s -X POST 'https://open.feishu.cn/open-apis/contact/v3/users/batch_get_id?user_id_type=open_id' \
-           -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-           -d "{\"mobiles\":[\"$MOBILE\"]}" \
-           | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["user_list"][0]["user_id"])')
-         echo "OPEN_ID=$OPEN_ID"
-         
-         # 3) 用 open_id 发测试消息（响应里顺带返回 chat_id）
-         curl -s -X POST 'https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=open_id' \
-           -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-           -d "{\"receive_id\":\"$OPEN_ID\",\"msg_type\":\"text\",\"content\":\"{\\\"text\\\":\\\"测试\\\"}\"}" \
-           | python3 -c 'import sys,json;d=json.load(sys.stdin);print("code:",d.get("code"),d.get("msg"));print("CHAT_ID=",d.get("data",{}).get("chat_id"))'
-         ```
-
-         期望输出 4 行：
-
-         ```bash
-         TOKEN=t-...
-         OPEN_ID=ou_...
-         code: 0 success
-         CHAT_ID= oc_...
-         ```
-
-         - 第 2 步输出空 → 说明该手机号不是本组织成员，或 contact:user.id:readonly 没开通。
-
-         - 第 3 步 code:0 且手机收到「测试」2 字 → ✅ 完成标志机器人发送通了；响应里的 CHAT_ID 就是 oc_xxxx，留着备用。
-
-   2. 配置单向通知机器人
-
-      > ```bash
-      > 你的脚本 / 终端
-      >       │  发一段 HTTP 请求（就是一条 curl）
-      >       ▼
-      > https://open.feishu.cn/open-apis/bot/v2/hook/xxxxx   ← 飞书给的 webhook 地址
-      >       │
-      >       ▼
-      > 飞书服务器 ──► 手机接收通知
-      > ```
+      
+      5. 左侧「事件与回调」 → 订阅方式 → 使用「长连接」接收事件 → 保存 → 添加事件 → 搜索 im.message.receive_v1→ 添加
+      
+      6. 左侧「版本管理与发布」 → 创建版本 → 保存 → 确认发布/申请发布
+      
+      7. 剩余工作交给 AI，接入`Bot_FeiShu_Monitor`
+      
+   2. 单向飞书机器人
 
       1. 建群
-
+      
          > 左上角 `+` → 创建群组 → 群名 `电脑提醒` → 创建（成员只有自己）
-
+      
       2. 添加「自定义机器人」拿 Webhook 地址
-
+      
          > 群右上角 `⋯`→「设置」→ 「群机器人」→「添加机器人」→ 「自定义机器人」→ 名称 `OpenChamber 提醒` →「添加」→ 复制 webhook 地址 → 安全设置 勾选「自定义关键词」→ 填：`OpenChamber 提醒`
-
-      3. 把 Webhook 存进本机
-
-         1. 建目录
-
-            ```bash
-            mkdir -p ~/.secrets && chmod 700 ~/.secrets
-            ```
-
-         2. 存 Webhook
-
-            ```bash
-            printf '请粘贴 webhook 后回车: '
-            read -r H && printf '%s' "$H" > ~/.secrets/feishu-oc-webhook && chmod 600 ~/.secrets/feishu-oc-webhook
-            ```
-
-            执行后会停住等你粘贴 Webhook，粘贴完按回车。
-
-         3. 校验是否存对
-
-            ```bash
-            # 下述命令输出的值在 75 ~ 95 之间
-            wc -c < ~/.secrets/feishu-oc-webhook
-            
-            # 下述命令输出 https://open.feishu.cn/open-apis/bot/v2/
-            head -c 40 ~/.secrets/feishu-oc-webhook; echo    
-            ```
-
-         4. 让命令能在任何目录下直接敲
-
-            ```bash
-            mkdir -p ~/.local/bin
-            grep -q '.local/bin' ~/.zshrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-            source ~/.zshrc
-            echo $PATH | grep -o "$HOME/.local/bin"
-            ```
-
-            输出 `/Users/用户名/.local/bin` 就说明路径已生效
-
-      4. 安装推送工具 ocnotify（AI 来做）
-
-      5. 推送测试（手机应在 1 秒内收到）
-
-         ```
-         ocnotify -t "接通了" "如果手机收到这条，说明整条链路通了"
-         ```
-
-      6. 实际应用
+      
+      3. 剩余工作交给 AI，接入`Bot_FeiShu_Monitor`
 
       7. 实际场景应用
 
@@ -1215,9 +1097,9 @@ opencode
             | 回测 / 批量计算完    | 结束那一刻 | 跑几百组参数的回测                        |
             | 文件同步 / 备份完    | 结束那一刻 | rsync 到移动硬盘、Time Machine 之外的备份 |
             | 批量改名 / 整理完    | 结束那一刻 | 一批文件重命名、归档                      |
-
+      
          2. 场景二：干活中途出事的时候发个提醒
-
+      
             | 场景                | 什么时候响                     |
             | ------------------- | ------------------------------ |
             | 脚本报错 / 失败     | 失败那一刻（成功不响，不吵你） |
@@ -1229,9 +1111,9 @@ opencode
             | 网络断了            | 检测到断网                     |
             | 内存 / CPU 爆了     | 超过阈值                       |
             | 电池快没电了        | 低于百分比                     |
-
+      
          3. 场景三：到点的时候发个提醒
-
+      
             | 场景               | 什么时候响                   |
             | ------------------ | ---------------------------- |
             | 每天固定时间提醒   | 到点那一刻                   |
@@ -1239,11 +1121,11 @@ opencode
             | 盘前 / 收盘提醒    | 到点那一刻                   |
             | 该睡觉了 / 该起来  | 到点那一刻                   |
             | 长时间任务中途抽查 | 每隔 N 分钟响一次            |
-
+      
          4. 场景四：条件满足时发个提醒
-
+      
             > 这一类比前面稍微费点事（需要挂个一直在盯的小程序），但完全能做。
-
+      
             | 场景                             | 什么时候响 |
             | -------------------------------- | ---------- |
             | 价格摸到某个值                   | 触发那一刻 |
@@ -1252,7 +1134,7 @@ opencode
             | 网页内容变了（库存、放号、抢票） | 变化那一刻 |
             | 收到特定邮件                     | 到达那一刻 |
             | 某个文件夹里有新文件             | 出现那一刻 |
-
+      
          5. 场景五：AI 干活卡住时发个提醒
 
             | 场景                            | 什么时候响       |

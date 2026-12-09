@@ -57,7 +57,6 @@ ip addr
 
 # 查看公网 IPv4，输出的 IP 应该和 NoSLA 面板中的 IPv4 一致。
 curl -4 ip.sb
-
 ```
 
 ####  5. 配置防火墙
@@ -158,19 +157,44 @@ ufw allow 44566/tcp
    404      yahoo.com
    ```
 
-4. 验证域名国内可直连（必须做！）
+4. 挑选域名，并验证可用性
 
-   **这一步最关键，跳过会导致后续连不上。**
+   > 域名分两类，取舍不同：
+   >
+   > - **大厂 CDN**（`www.apple.com`、`www.microsoft.com`、`www.cloudflare.com`）：极稳定，几乎不会失效，**日常直接用这个最省事**
+   > - **扫到的小域名**：冷门不显眼，但可能像这次一样突然挂掉，需要每次验证
+   >
+   > 想用扫到的域名，就按下面验证。假设挑选：`https://rayfalling.com/`
 
-   从上面开头是 200 的域名里挑几个候选（排除大厂域名如 apple.com、microsoft.com、cloudflare.com、weixin.qq.com），然后：
+   ```bash
+   # VPS 执行
+   curl -I -m 6 https://rayfalling.com
+   
+   # 本机执行（关闭所有梯子）
+   curl -I -m 6 https://rayfalling.com
+   
+   # 判据：只要没报下面这两类错，就算通
+   #   curl: (7) Failed to connect ... Connection refused  → 端口不通
+   #   curl: (6) Could not resolve host                    → DNS 解析失败
+   # 返回 403 / 405 / 501 或者没有 server 头，都算通（只是站点不允许 HEAD 请求）
+   
+   # 最重要的是 VPS 和本机执行这两个命令的时候都必须通
+   ```
 
-   1. **关掉所有代理/梯子**（Clash、Surge 等全部关闭）
-   2. 在 Mac 浏览器里逐个打开 （也可以让豆包桌面版来干这个）
-   3. **能直接打开、显示安全锁（HTTPS 有效）的域名才能用**
+   > 2026 年 11 月 18 号实测，https://rayfalling.com/ VPS 和本机都通
+   >
+   > 2026 年 12 月 09 号实测，https://rayfalling.com/ 在本地通，但在 VPS 上却不通了
 
-   > ⚠️ 如果一个域名关了代理就打不开，说明它在国内被墙了，不能用！换一个继续试，直到找到能直连的。
-
-   2026 年 11 月 18 号实测，https://rayfalling.com/ 可用
+   > ⏱️ **12 月 09 号这次，VPS 上最早一条报错是 `12:40:53`**：
+   > `REALITY: failed to dial dest: dial tcp 199.19.105.30:443: connect: connection refused`
+   >
+   > 也就是**中午就坏了，远早于当晚重启电脑**——所以「重启之后突然连不上」是错觉，不是重启干的。Reality 每次新连接都要重新握手、重新解析 dest，dest 一坏就 100% 失败，重启只是让所有连接同时重建、问题一次性暴露出来。
+   >
+   > 🔍 事后想确认是哪一刻开始坏的：
+   >
+   > ```bash
+   > journalctl -u s-ui --no-pager | grep -m1 "failed to dial dest"
+   > ```
 
 5. 如果扫到的域名都不可用，换几个不同的起始 IP 重新扫描，凑够数据再筛
 
@@ -182,7 +206,7 @@ ufw allow 44566/tcp
    ./RealiTLScanner-linux-amd64 -addr 104.16.0.1 -port 443 -thread 100 -timeout 5 -out file.csv
    # 等 5-10 分钟再 Ctrl+C
    
-   # 然后重新执行 5.3 的 python 脚本
+   # 然后重新执行第 6 步第 3 条的 python 脚本
    ```
 
 #### 7. 安装 s-ui 面板
@@ -233,10 +257,12 @@ Do you want to continue with the modification? [y/n]    # 输入 n
 
    1. 名称：`Atas1118`（随便起）
    2. 类型：`Reality`
-   3. SNI：`第 6 步验证通过的域名`
-   4. 握手服务器：同上
+   3. SNI：`www.apple.com`（首选）；要用扫到的域名，必须先按第 6 步第 4 条复查：VPS 和本机 `curl -I -m 6` 都要通
+   4. 握手服务器：同上，服务器端口 `443`
    5. 点右侧 🔑「生成」→ 得到**私钥、公钥、Short IDs**
    6. 保存
+
+   > 💡 顺手验一下这对密钥是不是真成对（可选）：用私钥推导 X25519 公钥，结果必须等于面板显示的公钥。对不上说明没存进去，重新点 🔑 生成。
 
 3. 入站管理 → 添加
 
@@ -256,6 +282,10 @@ Do you want to continue with the modification? [y/n]    # 输入 n
    - 入站标签：选 `vless-32991`
    - 保存
    - 点二维码图标 → 切到Tab「链接」 → 单击即可复制链接 `vless://xxxx-xxx-xxx` 
+
+   > ⚠️ **复制的链接里 `sid=` 的值，可能不在 Short IDs 列表里**（s-ui 生成链接时会塞一个随机值，2026-12-09 实测遇到过）。
+   > 用之前对一下：不在列表里就手动改成列表里的任意一个（如 `410e`），否则客户端认证失败、表现和「端口被封」一模一样。
+   > 另外 `flow=xtls-rprx-vision` 必须保留，删掉连不上。 
 
 6. 配置 IOS - ShadowRocket
 
@@ -282,74 +312,101 @@ Do you want to continue with the modification? [y/n]    # 输入 n
 
    - 修改配置文件
 
-     > 症状：Google、YouTube 正常，`chatgpt.com`、`x.com` 打不开
+     > **症状**：Google、YouTube 正常，`chatgpt.com`、`x.com` 、`TradingView`打不开
      >
-     > 解决方式如下
+     > **原因**：这几个域名的 DNS 解析在境内被污染，返回的是 Twitter / Dropbox 之类的错误 IP，代理按 IP 归属地判定时会误判成国内而走直连。解法是让它们**按域名**走代理，绕开 IP 判定
 
-     订阅 → 右键`default.yaml` → 编辑规则 → 直接点「取消」
+     1. 修改规则模板
 
-     ```bash
-     cd ~/Library/Application\ Support/io.github.clash-verge-rev.clash-verge-rev/profiles
-     grep -l "Rules Template" *.yaml
-     
-     # 输出 xxxxxxxxxx.yaml
-     ```
+        1. 订阅 → 右键 `banwagong.yaml` → 编辑规则 → 高级
 
-     打开 xxxxxxxxxx.yaml，将下述设置写入该文件
+        2. 清空当前内容后，粘贴下述规则模板
 
-     > 下述「节点选择」其实是Clash Verge → 代理 → 代理组的名称，如果重装后改名了，要替换
-     >
-     > ![image-20261123194129602](https://raw.githubusercontent.com/jiangsai0502/PicBedRepo/master/img/20261123194129-image-20261123194129602.png)
+           ```bash
+           prepend:
+             - DOMAIN-SUFFIX,chatgpt.com,🚀 节点选择
+             - DOMAIN-SUFFIX,openai.com,🚀 节点选择
+             - DOMAIN-SUFFIX,oaistatic.com,🚀 节点选择
+             - DOMAIN-SUFFIX,oaiusercontent.com,🚀 节点选择
+             - DOMAIN-SUFFIX,sora.com,🚀 节点选择
+             - DOMAIN-SUFFIX,x.com,🚀 节点选择
+             - DOMAIN-SUFFIX,twitter.com,🚀 节点选择
+             - DOMAIN-SUFFIX,twimg.com,🚀 节点选择
+             - DOMAIN-SUFFIX,t.co,🚀 节点选择
+             - DOMAIN-SUFFIX,tradingview.com,🚀 节点选择
+           
+           append: []
+           
+           delete: []
+           
+           ```
 
-     ```bash
-     prepend:
-       - DOMAIN-SUFFIX,chatgpt.com,节点选择
-       - DOMAIN-SUFFIX,openai.com,节点选择
-       - DOMAIN-SUFFIX,oaistatic.com,节点选择
-       - DOMAIN-SUFFIX,oaiusercontent.com,节点选择
-       - DOMAIN-SUFFIX,sora.com,节点选择
-       - DOMAIN-SUFFIX,x.com,节点选择
-       - DOMAIN-SUFFIX,twitter.com,节点选择
-       - DOMAIN-SUFFIX,twimg.com,节点选择
-       - DOMAIN-SUFFIX,t.co,节点选择
-     
-     append: []
-     
-     delete: []
-     ```
+           > 其中每一行末尾的「🚀 节点选择」其实是Clash Verge → 代理 → 代理组的名称，如果重装后改名了，要替换
+           >
+           > ![image-20261207120019616](https://raw.githubusercontent.com/jiangsai0502/PicBedRepo/master/img/20261207120019-image-20261207120019616.png)
+           >
+           > ```bash
+           > grep "^- name: " ~/Library/Application\ Support/io.github.clash-verge-rev.clash-verge-rev/clash-verge.yaml | cut -c1-30
+           > ```
+           >
+           > 输出里的 `- name: 🚀 节点选择` 就是规则末尾要填的名字。**必须一字不差，含 emoji 和空格**；写错会导致配置校验失败、Clash 启动不了。
 
-     同目录下的 Merge.yaml，将下述设置写入该文件
+     2. 命令行验证
 
-     > 下述「节点选择」其实是Clash Verge → 代理 → 代理组的名称，如果重装后改名了，要替换
+        1. 定位规则模板
 
-     ```bash
-     profile:
-       store-selected: true
-     
-     dns:
-       enable: true
-       listen: 0.0.0.0:1053
-       enhanced-mode: fake-ip
-       fake-ip-range: 198.18.0.1/16
-       fake-ip-filter:
-         - "*.lan"
-         - "*.local"
-         - "localhost.ptlogin2.qq.com"
-       nameserver:
-         - https://doh.pub/dns-query
-         - https://dns.alidns.com/dns-query
-       fallback:
-         - https://dns.google/dns-query#节点选择
-         - https://cloudflare-dns.com/dns-query#节点选择
-       fallback-filter:
-         geoip: true
-         geoip-code: CN
-       nameserver-policy:
-         "chatgpt.com,openai.com,oaistatic.com,oaiusercontent.com,sora.com": https://doh.pub/dns-query
-         "x.com,twitter.com,twimg.com,t.co": https://doh.pub/dns-query
-     ```
+           ```bash
+           cd ~/Library/Application\ Support/io.github.clash-verge-rev.clash-verge-rev
+           CUR=$(awk '/^current:/{print $2}' profiles.yaml)
+           F=$(awk -v cur="$CUR" '
+             /^- uid: /{uid=$3; inopt=0}
+             uid==cur && /^  option:/{inopt=1; next}
+             uid==cur && inopt && /^    rules:/{print $2; exit}
+           ' profiles.yaml)
+           echo "当前激活订阅: $CUR"
+           if [ -n "$F" ]; then echo "要改的规则模板: $PWD/profiles/$F.yaml"; else echo "该订阅还没有规则模板 → Clash Verge 右键当前订阅 → 编辑规则，生成一次"; fi
+           
+           # 当前激活订阅: LBmDsyuXxthv
+           # 要改的规则模板: /Users/sai/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/profiles/ry7klFswpptR.yaml
+           ```
 
-     重启 Clash Verge Rev
+        2. 进入规则模板 `ry7klFswpptR.yaml`，查看修改的内容是否在里面
+
+     3. 修改 Merge.yaml（可选，建议做）
+
+        ```bash
+        open ~/Library/Application\ Support/io.github.clash-verge-rev.clash-verge-rev/profiles/Merge.yaml
+        ```
+
+        ```bash
+        profile:
+          store-selected: true
+        
+        dns:
+          enable: true
+          listen: 0.0.0.0:1053
+          enhanced-mode: fake-ip
+          fake-ip-range: 198.18.0.1/16
+          fake-ip-filter:
+            - "*.lan"
+            - "*.local"
+            - "localhost.ptlogin2.qq.com"
+          nameserver:
+            - https://doh.pub/dns-query
+            - https://dns.alidns.com/dns-query
+          fallback:
+            - "https://dns.google/dns-query#🚀 节点选择"
+            - "https://cloudflare-dns.com/dns-query#🚀 节点选择"
+          fallback-filter:
+            geoip: true
+            geoip-code: CN
+          nameserver-policy:
+            "chatgpt.com,openai.com,oaistatic.com,oaiusercontent.com,sora.com": https://doh.pub/dns-query
+            "x.com,twitter.com,twimg.com,t.co": https://doh.pub/dns-query
+            "+.tradingview.com,tradingview.com": "https://dns.google/dns-query#🚀 节点选择"
+        ```
+
+     4. 重启 Clash Verge Rev
 
    - 开启代理
 
@@ -411,7 +468,7 @@ ufw allow 2095/tcp
 
 **Q: 代理连不上，打开 google.com 超时？**
 
-1. 最可能的原因：SNI 域名在国内被墙了。关掉代理，在浏览器里直接打开 `https://你的SNI域名`，如果打不开就必须换一个域名（回到第5步重新选）。
+1. 最可能的原因：SNI 域名在国内被墙了。关掉代理，在浏览器里直接打开 `https://你的SNI域名`，如果打不开就必须换一个域名（回到第 6 步重新选）。
 
 2. 20261026 原因：vless 端口被封
 
@@ -434,6 +491,31 @@ ufw allow 2095/tcp
       4. 让端口生效：面板里重启 s-ui，或 SSH 执行 `s-ui restart`
       5. **用户管理** → 找到你的用户 → 复制新的 `vless://` 链接 → 去 [订阅转换工具](https://kjfx.github.io/socks/clash.html) 处理
       6. **Clash Verge**：删除旧订阅 → 拖入新订阅
+
+3. 20261209 原因：Reality 的「握手服务器」（dest）坏了
+
+   **特征**：节点延迟测不出来、日志 `connection reset by peer` / `EOF`，但端口是通的（`ss -tlnp` 有监听），换个 short-id 怎么改都一样。
+
+   **排查**——SSH 上 VPS 看 s-ui 日志：
+
+   ```bash
+   journalctl -u s-ui -n 40 --no-pager | grep "failed to dial dest"
+   ```
+
+   出现这种就是中了：
+
+   ```
+   ERROR - inbound/vless[vless-xxxxx] ... TLS handshake:
+   REALITY: failed to dial dest: dial tcp 199.19.105.30:443: connect: connection refused
+   ```
+
+   说明 TLS 模板里的「握手服务器」连不上，**跟客户端参数完全无关**，改 short-id、删 flow 全是白费功夫。
+
+   **处理**：s-ui → TLS → 编辑模板 → SNI 和握手服务器都改成 `www.apple.com`、端口 `443` → 保存。
+
+   **密钥和 Short IDs 不用重新生成**，所以 UUID / 公钥 / 端口全不变；客户端只需要把 `servername`（SNI）改成 `www.apple.com` 就能连。
+
+   **怎么提前避开**：见第 6 步第 4 条——填 SNI 前先在 VPS 和本机各跑一次 `curl -I -m 6`。
 
 
 
